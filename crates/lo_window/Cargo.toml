@@ -1,0 +1,8 @@
+[package]
+name = "lo_window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+winit = "0.30"

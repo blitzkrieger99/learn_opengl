@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+
+members = [
+    "crates/lo_math",
+    "crates/lo_render",
+    "crates/lo_window",
+    "crates/test_app"
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT or Mozilla Public License 2.0"
+
+[workspace.dependencies]
+glam = "0.34"

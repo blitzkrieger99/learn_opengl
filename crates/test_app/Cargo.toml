@@ -1,0 +1,10 @@
+[package]
+name = "test_app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lo_math = { path = "../lo_math" }
+lo_render = { path = "../lo_render" }
+lo_window = { path = "../lo_window" }
