@@ -1,13 +1,17 @@
+pub mod bridge;
+pub mod builder;
+pub mod handler;
+
+pub use bridge::LoWindow;
+pub use builder::WindowBuilder;
+pub use handler::WindowHandler;
+
 use winit::{
     error::EventLoopError,
     event_loop::{ControlFlow, EventLoop},
 };
 
-use crate::{bridge::Bridge, builder::WindowBuilder, handler::WindowHandler};
-
-pub mod bridge;
-pub mod builder;
-pub mod handler;
+use crate::bridge::Bridge;
 
 pub fn run(builder: WindowBuilder, handler: &mut dyn WindowHandler) -> Result<(), EventLoopError> {
     let event_loop = EventLoop::new()?;
