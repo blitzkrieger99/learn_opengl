@@ -3,9 +3,9 @@ use std::sync::Arc;
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
-    event::{ElementState, WindowEvent},
+    event::{ElementState, MouseScrollDelta, WindowEvent},
     event_loop::ActiveEventLoop,
-    window::{Window, WindowId},
+    window::{CursorGrabMode, Window, WindowId},
 };
 
 use crate::{builder::WindowBuilder, handler::WindowHandler};
@@ -71,6 +71,9 @@ impl ApplicationHandler for Bridge<'_> {
                 event_loop.exit();
             }
         }
+        if let Some(window) = self.window.clone() {
+            self.handler.on_init(&LoWindow { window });
+        }
     }
 
     fn window_event(
@@ -98,12 +101,30 @@ impl ApplicationHandler for Bridge<'_> {
                 }
             }
             WindowEvent::Resized(size) => self.handler.on_resize(&window, size.width, size.height),
-            WindowEvent::RedrawRequested => self.handler.on_redraw(&window),
+            WindowEvent::RedrawRequested => {
+                self.handler.on_redraw(&window);
+                window.request_redraw();
+            }
             WindowEvent::KeyboardInput { event, .. } => self.handler.on_key(
                 &window,
-                event.logical_key,
+                event.physical_key,
                 event.state == ElementState::Pressed,
             ),
+            WindowEvent::CursorMoved { position, .. } => {
+                self.handler.on_mouse_move(&window, position.x, position.y)
+            }
+            WindowEvent::MouseWheel { delta, .. } => match delta {
+                MouseScrollDelta::LineDelta(dx, dy) => {
+                    self.handler.on_scroll(&window, dx as f64, dy as f64)
+                }
+                MouseScrollDelta::PixelDelta(position) => {
+                    self.handler.on_scroll(&window, position.x, position.y)
+                }
+            },
+            WindowEvent::MouseInput { state, button, .. } => {
+                self.handler
+                    .on_mouse_button(&window, button, state == ElementState::Pressed)
+            }
             _ => {}
         }
     }
@@ -122,5 +143,22 @@ impl LoWindow {
     }
     pub fn request_redraw(&self) {
         self.window.request_redraw()
+    }
+
+    pub fn raw(&self) -> &Arc<Window> {
+        &self.window
+    }
+
+    pub fn set_cursor_grab(&self, grab: bool) {
+        let mode = if grab {
+            CursorGrabMode::Locked
+        } else {
+            CursorGrabMode::None
+        };
+
+        let _ = self.window.set_cursor_grab(mode);
+    }
+    pub fn set_cursor_visible(&self, visible: bool) {
+        self.window.set_cursor_visible(visible);
     }
 }
