@@ -60,10 +60,17 @@ impl ApplicationHandler for Bridge<'_> {
                 self.builder.size().1 as f64,
             ))
             .with_resizable(self.builder.resizable());
-        let window = Arc::new(event_loop.create_window(attributes).unwrap());
-        self.id = Some(window.id());
-        window.request_redraw();
-        self.window = Some(window);
+        match event_loop.create_window(attributes) {
+            Ok(window) => {
+                self.id = Some(window.id());
+                window.request_redraw();
+                self.window = Some(Arc::new(window));
+            }
+            Err(e) => {
+                eprintln!("Cannot create window: {e}");
+                event_loop.exit();
+            }
+        }
     }
 
     fn window_event(
@@ -72,12 +79,18 @@ impl ApplicationHandler for Bridge<'_> {
         window_id: WindowId,
         event: WindowEvent,
     ) {
-        if Some(window_id) != self.id {
+        let Some(window) = self.window.as_ref() else {
             return;
-        } // Filter by WindowId
-        let window = LoWindow {
-            window: self.window.clone().unwrap(),
         };
+
+        if window.id() != window_id {
+            return;
+        }
+
+        let window = LoWindow {
+            window: window.clone(),
+        };
+
         match event {
             WindowEvent::CloseRequested => {
                 if self.handler.on_close_request(&window) {
