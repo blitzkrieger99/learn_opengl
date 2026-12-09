@@ -724,6 +724,7 @@ version = "0.1.0"
 name = "lo_render"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "lo_window",
  "pollster",
  "wgpu",

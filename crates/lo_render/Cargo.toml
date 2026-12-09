@@ -8,3 +8,4 @@ license.workspace = true
 lo_window = { path = "../lo_window"}
 wgpu = "31.0"
 pollster = "1.0"
+bytemuck = { version = "1", features = ["derive"] }

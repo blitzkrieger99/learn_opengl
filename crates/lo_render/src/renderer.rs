@@ -1,11 +1,16 @@
 use lo_window::LoWindow;
 use pollster::block_on;
 use wgpu::{
-    Color, CurrentSurfaceTexture, Device, DeviceDescriptor, Instance, InstanceDescriptor, LoadOp,
-    Operations, PowerPreference, PresentMode, Queue, RenderPassColorAttachment,
-    RenderPassDescriptor, RequestAdapterOptions, StoreOp, Surface, SurfaceColorSpace,
-    SurfaceConfiguration, TextureUsages,
+    Buffer, BufferDescriptor, BufferUsages, Color, ColorTargetState, ColorWrites,
+    CurrentSurfaceTexture, Device, DeviceDescriptor, FragmentState, Instance, InstanceDescriptor,
+    LoadOp, Operations, PipelineLayoutDescriptor, PowerPreference, PresentMode, Queue,
+    RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline, RenderPipelineDescriptor,
+    RequestAdapterOptions, ShaderModuleDescriptor, ShaderSource, StoreOp, Surface,
+    SurfaceColorSpace, SurfaceConfiguration, TextureUsages, VertexBufferLayout, VertexState,
+    VertexStepMode,
 };
+
+use crate::vertex::Vertex;
 
 pub struct Renderer {
     surface: Surface<'static>,
@@ -13,6 +18,8 @@ pub struct Renderer {
     queue: Queue,
     config: SurfaceConfiguration,
     needs_reconfigure: bool,
+    pipeline: RenderPipeline,
+    vertex_buffer: Buffer,
 }
 
 impl Renderer {
@@ -57,12 +64,69 @@ impl Renderer {
             desired_maximum_frame_latency: 2,
         };
         surface.configure(&device, &config);
+        let shader = device.create_shader_module(ShaderModuleDescriptor {
+            label: Some("triangle_shader"),
+            source: ShaderSource::Wgsl(include_str!("shaders/triangle.wgsl").into()),
+        });
+
+        let layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
+            label: Some("triangle_layout"),
+            bind_group_layouts: &[],
+            immediate_size: 0,
+        });
+
+        let vertex_layout = VertexBufferLayout {
+            array_stride: std::mem::size_of::<Vertex>() as u64,
+            step_mode: VertexStepMode::Vertex,
+            attributes: &Vertex::ATTRIBUTES,
+        };
+
+        let pipeline = device.create_render_pipeline(&RenderPipelineDescriptor {
+            label: Some("triangle_pipeline"),
+            layout: Some(&layout),
+            vertex: VertexState {
+                module: &shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[Some(vertex_layout)],
+            },
+            fragment: Some(FragmentState {
+                module: &shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(ColorTargetState {
+                    format: config.format,
+                    blend: None,
+                    write_mask: ColorWrites::ALL,
+                })],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let vertex_buffer = device.create_buffer(&BufferDescriptor {
+            label: Some("triangle_vertices"),
+            size: (Vertex::TRIANGLE.len() * std::mem::size_of::<Vertex>()) as u64,
+            usage: BufferUsages::VERTEX,
+            mapped_at_creation: true,
+        });
+        vertex_buffer
+            .slice(..)
+            .get_mapped_range_mut()
+            .unwrap()
+            .copy_from_slice(bytemuck::cast_slice(&Vertex::TRIANGLE));
+        vertex_buffer.unmap();
         Self {
             surface,
             device,
             queue,
             config,
             needs_reconfigure: false,
+            pipeline,
+            vertex_buffer,
         }
     }
 
@@ -75,12 +139,11 @@ impl Renderer {
         self.surface.configure(&self.device, &self.config);
     }
 
-    pub fn clear(&mut self, r: f64, g: f64, b: f64) {
+    pub fn render(&mut self, clear: [f64; 3]) {
         if self.needs_reconfigure {
             self.needs_reconfigure = false;
             self.surface.configure(&self.device, &self.config);
         }
-
         let frame = loop {
             match self.surface.get_current_texture() {
                 CurrentSurfaceTexture::Success(frame) => break frame,
@@ -97,14 +160,19 @@ impl Renderer {
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
         {
-            let _pass = encoder.begin_render_pass(&RenderPassDescriptor {
-                label: Some("clear_pass"),
+            let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+                label: Some("main_pass"),
                 color_attachments: &[Some(RenderPassColorAttachment {
                     view: &view,
                     resolve_target: None,
-                    depth_slice: None, // 2D-target, depth_slice doesn't need.
+                    depth_slice: None,
                     ops: Operations {
-                        load: LoadOp::Clear(Color { r, g, b, a: 1.0 }),
+                        load: LoadOp::Clear(Color {
+                            r: clear[0],
+                            g: clear[1],
+                            b: clear[2],
+                            a: 1.0,
+                        }),
                         store: StoreOp::Store,
                     },
                 })],
@@ -113,6 +181,9 @@ impl Renderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
+            pass.set_pipeline(&self.pipeline);
+            pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
+            pass.draw(0..3, 0..1);
         }
         self.queue.submit([encoder.finish()]);
         self.queue.present(frame);

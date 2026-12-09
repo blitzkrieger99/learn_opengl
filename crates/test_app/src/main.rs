@@ -6,24 +6,18 @@ struct MyGame {
 }
 
 impl WindowHandler for MyGame {
-    fn on_init(&mut self, window: &LoWindow) {
-        self.renderer = Some(Renderer::new(window));
+    fn on_init(&mut self, win: &LoWindow) {
+        self.renderer = Some(Renderer::new(win));
     }
-
-    fn on_resize(&mut self, _window: &LoWindow, width: u32, height: u32) {
+    fn on_resize(&mut self, _win: &LoWindow, w: u32, h: u32) {
         if let Some(r) = &mut self.renderer {
-            r.resize(width, height);
+            r.resize(w, h);
         }
     }
-
-    fn on_redraw(&mut self, _window: &LoWindow) {
+    fn on_redraw(&mut self, _win: &LoWindow) {
         if let Some(r) = &mut self.renderer {
-            r.clear(0.1, 0.2, 0.3); // blue bg
+            r.render([0.02, 0.02, 0.05]);
         }
-    }
-
-    fn on_close_request(&mut self, _window: &LoWindow) -> bool {
-        true
     }
 }
 
