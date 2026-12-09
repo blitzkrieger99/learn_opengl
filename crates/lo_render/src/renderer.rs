@@ -7,6 +7,7 @@ pub struct Renderer {
     device: Device,
     queue: Queue,
     config: SurfaceConfiguration,
+    needs_reconfigure: bool,
 }
 
 impl Renderer {
@@ -42,7 +43,7 @@ impl Renderer {
             desired_maximum_frame_latency: 1,
         };
         surface.configure(&device, &config);
-        Self { surface, device, queue, config }
+        Self { surface, device, queue, config, needs_reconfigure: false }
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -53,16 +54,23 @@ impl Renderer {
     }
 
     pub fn clear(&mut self, r: f64, g: f64, b: f64) {
-        let frame = match self.surface.get_current_texture() {
-            CurrentSurfaceTexture::Success(frame) => frame,
-            CurrentSurfaceTexture::Suboptimal(_)
-                | CurrentSurfaceTexture::Outdated
-                | CurrentSurfaceTexture::Lost => {
-                    self.surface.configure(&self.device, &self.config);
-                    return;
+        if self.needs_reconfigure {
+            self.needs_reconfigure = false;
+            self.surface.configure(&self.device, &self.config);
+        }
+
+        let mut frame = loop {
+            match self.surface.get_current_texture() {
+                CurrentSurfaceTexture::Success(frame) => break frame,
+                CurrentSurfaceTexture::Suboptimal(frame) => {
+                    self.needs_reconfigure = true;
+                    break frame;
                 }
-            // Timeout / Occluded / Validation - skip frame
-            _ => return,
+                CurrentSurfaceTexture::Outdated | CurrentSurfaceTexture::Lost => {
+                    self.surface.configure(&self.device, &self.config);
+                }
+                _ => return,
+            }
         };
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
