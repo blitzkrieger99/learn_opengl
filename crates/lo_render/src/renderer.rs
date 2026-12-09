@@ -1,7 +1,8 @@
+use bytemuck::cast_slice;
 use lo_window::LoWindow;
 use pollster::block_on;
 use wgpu::{
-    Buffer, BufferDescriptor, BufferUsages, Color, ColorTargetState, ColorWrites,
+    BindGroup, Buffer, BufferDescriptor, BufferUsages, Color, ColorTargetState, ColorWrites,
     CurrentSurfaceTexture, Device, DeviceDescriptor, FragmentState, Instance, InstanceDescriptor,
     LoadOp, Operations, PipelineLayoutDescriptor, PowerPreference, PresentMode, Queue,
     RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline, RenderPipelineDescriptor,
@@ -20,6 +21,8 @@ pub struct Renderer {
     needs_reconfigure: bool,
     pipeline: RenderPipeline,
     vertex_buffer: Buffer,
+    uniform_buffer: Buffer,
+    bind_group: BindGroup,
 }
 
 impl Renderer {
@@ -69,9 +72,43 @@ impl Renderer {
             source: ShaderSource::Wgsl(include_str!("shaders/triangle.wgsl").into()),
         });
 
+        let uniform_buffer = device.create_buffer(&BufferDescriptor {
+            label: Some("transform_ub"),
+            size: std::mem::size_of::<[[f32; 4]; 4]>() as u64, // 64 bytes
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
+        let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("transform_bgl"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None, // wgpu takes size from shader
+                },
+                count: None,
+            }],
+        });
+
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("transform_bg"),
+            layout: &bgl,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: &uniform_buffer,
+                    offset: 0,
+                    size: None,
+                }),
+            }],
+        });
+
         let layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some("triangle_layout"),
-            bind_group_layouts: &[],
+            bind_group_layouts: &[Some(&bgl)],
             immediate_size: 0,
         });
 
@@ -127,6 +164,8 @@ impl Renderer {
             needs_reconfigure: false,
             pipeline,
             vertex_buffer,
+            uniform_buffer,
+            bind_group,
         }
     }
 
@@ -182,10 +221,19 @@ impl Renderer {
                 multiview_mask: None,
             });
             pass.set_pipeline(&self.pipeline);
+            pass.set_bind_group(0, &self.bind_group, &[]);
             pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
             pass.draw(0..3, 0..1);
         }
         self.queue.submit([encoder.finish()]);
         self.queue.present(frame);
+    }
+
+    pub fn write_transform(&mut self, m: &lo_math::Mat4) {
+        self.queue.write_buffer(
+            &self.uniform_buffer,
+            0,
+            bytemuck::cast_slice(&m.to_cols_array_2d()),
+        );
     }
 }

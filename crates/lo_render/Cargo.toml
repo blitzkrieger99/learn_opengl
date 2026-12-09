@@ -5,7 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-lo_window = { path = "../lo_window"}
+lo_window = { path = "../lo_window" }
+lo_math = { path = "../lo_math" }
+
 wgpu = "31.0"
 pollster = "1.0"
 bytemuck = { version = "1", features = ["derive"] }
